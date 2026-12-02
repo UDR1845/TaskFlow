@@ -18,6 +18,53 @@ export class TaskService {
 
   readonly tasks = this.tasksSignal.asReadonly();
 
+  // private loadTasks(): Task[] {
+  //   try {
+  //     const stored = localStorage.getItem(this.storageKey);
+
+  //     if (!stored) return [];
+
+  //     const tasks: unknown = JSON.parse(stored);
+
+  //     if (!Array.isArray(tasks)) return [];
+
+  //     const isValidTask = (task: any): boolean => {
+  //       return (
+  //         task !== null &&
+  //         typeof task === 'object' &&
+  //         typeof task.id === 'string' &&
+  //         typeof task.title === 'string' &&
+  //         typeof task.description === 'string' &&
+  //         ['Baja', 'Media', 'Alta'].includes(task.priority) &&
+  //         typeof task.completed === 'boolean' &&
+  //         typeof task.createdAt === 'string' &&
+  //         (
+  //           task.dueDate === undefined ||
+  //           task.dueDate === null ||
+  //           (
+  //             typeof task.dueDate === 'string' &&
+  //             !isNaN(Date.parse(task.dueDate))
+  //           )
+  //         )
+  //       );
+  //     };
+
+  //     const validTasks = tasks.filter(
+  //       (task): task is StoredTask => this.isValidTask(task)
+  //     );
+
+  //     if (validTasks.length !== tasks.length) return [];
+
+  //     return validTasks.map(task => ({
+  //       ...task,
+  //       dueDate: task.dueDate ?? null
+  //     }));
+
+  //   } catch {
+  //     return [];
+  //   }
+  // }
+
   private loadTasks(): Task[] {
     try {
       const stored = localStorage.getItem(this.storageKey);
@@ -28,37 +75,7 @@ export class TaskService {
 
       if (!Array.isArray(tasks)) return [];
 
-      const isValidTask = (task: any): boolean => {
-        return (
-          task !== null &&
-          typeof task === 'object' &&
-          typeof task.id === 'string' &&
-          typeof task.title === 'string' &&
-          typeof task.description === 'string' &&
-          ['Baja', 'Media', 'Alta'].includes(task.priority) &&
-          typeof task.completed === 'boolean' &&
-          typeof task.createdAt === 'string' &&
-          (
-            task.dueDate === undefined ||
-            task.dueDate === null ||
-            (
-              typeof task.dueDate === 'string' &&
-              !isNaN(Date.parse(task.dueDate))
-            )
-          )
-        );
-      };
-
-      const validTasks = tasks.filter(
-        (task): task is StoredTask => this.isValidTask(task)
-      );
-
-      if (validTasks.length !== tasks.length) return [];
-
-      return validTasks.map(task => ({
-        ...task,
-        dueDate: task.dueDate ?? null
-      }));
+      return this.normalizeTasks(tasks) ?? [];
 
     } catch {
       return [];
@@ -141,6 +158,25 @@ export class TaskService {
         )
       )
     );
-}
+  }
+
+  private normalizeTasks(tasks: unknown[]): Task[] | null {
+    const validTasks = tasks.filter(
+      (task): task is StoredTask => this.isValidTask(task)
+    );
+
+    if (validTasks.length !== tasks.length) {
+      return null;
+    }
+
+    return validTasks.map(task => ({
+      ...task,
+      dueDate: task.dueDate ?? null
+    }));
+  }
+
+
+
+
 
 }
