@@ -4,8 +4,12 @@ import { TaskService } from '../../../../core/services/task.service';
 import { Task, TaskPriority } from '../../../../core/models/task.model';
 import { TaskForm } from '../../components/task-form/task-form';
 import { TaskList } from '../../components/task-list/task-list';
-
-type TaskSort = 'recent' | 'oldest' | 'priority' | 'dueDate';
+import { isTaskOverdue } from '../../../../core/utils/task.utils';
+import {
+  TaskSort,
+  filterTasks,
+  sortTasks
+} from './task-dashboard.utils';
 
 @Component({
   selector: 'app-task-dashboard',
@@ -37,64 +41,19 @@ export class TaskDashboard {
     this.tasks().filter(task => task.completed).length
   );
 
-  overdueTasks = computed(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    return this.tasks().filter(task => {
-      if (!task.dueDate || task.completed) return false;
-
-      return new Date(`${task.dueDate}T00:00:00`) < today;
-    }).length;
-  });
+  overdueTasks = computed(() =>
+    this.tasks().filter(task => isTaskOverdue(task)).length
+  );
 
   filteredTasks = computed(() => {
-    const search = this.searchTerm().trim().toLowerCase();
+    const filtered = filterTasks(
+      this.tasks(),
+      this.filter(),
+      this.priorityFilter(),
+      this.searchTerm()
+    );
 
-    const result = this.tasks().filter(task => {
-      const matchesStatus =
-        this.filter() === 'Todas' ||
-        (this.filter() === 'Pendientes' && !task.completed) ||
-        (this.filter() === 'Completadas' && task.completed);
-
-      const matchesPriority =
-        this.priorityFilter() === 'Todas' ||
-        task.priority === this.priorityFilter();
-
-      const matchesSearch =
-        !search ||
-        task.title.toLowerCase().includes(search) ||
-        task.description.toLowerCase().includes(search);
-
-      return matchesStatus && matchesPriority && matchesSearch;
-    });
-
-    const priorityOrder: Record<TaskPriority, number> = {
-      Alta: 1,
-      Media: 2,
-      Baja: 3
-    };
-
-    return [...result].sort((a, b) => {
-      switch (this.sortOrder()) {
-        case 'oldest':
-          return new Date(a.createdAt).getTime() -
-                 new Date(b.createdAt).getTime();
-
-        case 'priority':
-          return priorityOrder[a.priority] - priorityOrder[b.priority];
-
-        case 'dueDate':
-          if (!a.dueDate) return 1;
-          if (!b.dueDate) return -1;
-          return a.dueDate.localeCompare(b.dueDate);
-
-        case 'recent':
-        default:
-          return new Date(b.createdAt).getTime() -
-                 new Date(a.createdAt).getTime();
-      }
-    });
+    return sortTasks(filtered, this.sortOrder());
   });
 
   openCreateForm(): void {

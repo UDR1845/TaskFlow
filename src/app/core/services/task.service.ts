@@ -1,6 +1,10 @@
 import { Injectable, signal } from '@angular/core';
 import { Task } from '../models/task.model';
 
+type StoredTask = Omit<Task, 'dueDate'> & {
+  dueDate?: string | null;
+};
+
 @Injectable({
   providedIn: 'root'
 })
@@ -24,33 +28,7 @@ export class TaskService {
 
       if (!Array.isArray(tasks)) return [];
 
-      const isValidTask = (task: any): boolean => {
-        return (
-          task !== null &&
-          typeof task === 'object' &&
-          typeof task.id === 'string' &&
-          typeof task.title === 'string' &&
-          typeof task.description === 'string' &&
-          ['Baja', 'Media', 'Alta'].includes(task.priority) &&
-          typeof task.completed === 'boolean' &&
-          typeof task.createdAt === 'string' &&
-          (
-            task.dueDate === undefined ||
-            task.dueDate === null ||
-            (
-              typeof task.dueDate === 'string' &&
-              !isNaN(Date.parse(task.dueDate))
-            )
-          )
-        );
-      };
-
-      if (!tasks.every(isValidTask)) return [];
-
-      return tasks.map((task: Task) => ({
-        ...task,
-        dueDate: task.dueDate ?? null
-      }));
+      return this.normalizeTasks(tasks) ?? [];
 
     } catch {
       return [];
@@ -109,4 +87,49 @@ export class TaskService {
 
     this.saveTasks();
   }
+
+  private isValidTask(task: unknown): task is StoredTask {
+    if (typeof task !== 'object' || task === null) {
+      return false;
+    }
+
+    const candidate = task as Record<string, unknown>;
+
+    return (
+      typeof candidate['id'] === 'string' &&
+      typeof candidate['title'] === 'string' &&
+      typeof candidate['description'] === 'string' &&
+      ['Baja', 'Media', 'Alta'].includes(candidate['priority'] as string) &&
+      typeof candidate['completed'] === 'boolean' &&
+      typeof candidate['createdAt'] === 'string' &&
+      (
+        candidate['dueDate'] === undefined ||
+        candidate['dueDate'] === null ||
+        (
+          typeof candidate['dueDate'] === 'string' &&
+          !isNaN(Date.parse(candidate['dueDate']))
+        )
+      )
+    );
+  }
+
+  private normalizeTasks(tasks: unknown[]): Task[] | null {
+    const validTasks = tasks.filter(
+      (task): task is StoredTask => this.isValidTask(task)
+    );
+
+    if (validTasks.length !== tasks.length) {
+      return null;
+    }
+
+    return validTasks.map(task => ({
+      ...task,
+      dueDate: task.dueDate ?? null
+    }));
+  }
+
+
+
+
+
 }
