@@ -1,6 +1,10 @@
 import { Injectable, signal } from '@angular/core';
 import { Task } from '../models/task.model';
 
+type StoredTask = Omit<Task, 'dueDate'> & {
+  dueDate?: string | null;
+};
+
 @Injectable({
   providedIn: 'root'
 })
@@ -45,9 +49,13 @@ export class TaskService {
         );
       };
 
-      if (!tasks.every(isValidTask)) return [];
+      const validTasks = tasks.filter(
+        (task): task is StoredTask => this.isValidTask(task)
+      );
 
-      return tasks.map((task: Task) => ({
+      if (validTasks.length !== tasks.length) return [];
+
+      return validTasks.map(task => ({
         ...task,
         dueDate: task.dueDate ?? null
       }));
@@ -109,4 +117,30 @@ export class TaskService {
 
     this.saveTasks();
   }
+
+  private isValidTask(task: unknown): task is StoredTask {
+    if (typeof task !== 'object' || task === null) {
+      return false;
+    }
+
+    const candidate = task as Record<string, unknown>;
+
+    return (
+      typeof candidate['id'] === 'string' &&
+      typeof candidate['title'] === 'string' &&
+      typeof candidate['description'] === 'string' &&
+      ['Baja', 'Media', 'Alta'].includes(candidate['priority'] as string) &&
+      typeof candidate['completed'] === 'boolean' &&
+      typeof candidate['createdAt'] === 'string' &&
+      (
+        candidate['dueDate'] === undefined ||
+        candidate['dueDate'] === null ||
+        (
+          typeof candidate['dueDate'] === 'string' &&
+          !isNaN(Date.parse(candidate['dueDate']))
+        )
+      )
+    );
+}
+
 }
