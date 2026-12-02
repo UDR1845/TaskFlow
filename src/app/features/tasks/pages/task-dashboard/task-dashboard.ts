@@ -4,6 +4,7 @@ import { TaskService } from '../../../../core/services/task.service';
 import { Task, TaskPriority } from '../../../../core/models/task.model';
 import { TaskForm } from '../../components/task-form/task-form';
 import { TaskList } from '../../components/task-list/task-list';
+import { isTaskOverdue } from '../../../../core/utils/task.utils';
 
 type TaskSort = 'recent' | 'oldest' | 'priority' | 'dueDate';
 
@@ -37,16 +38,9 @@ export class TaskDashboard {
     this.tasks().filter(task => task.completed).length
   );
 
-  overdueTasks = computed(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    return this.tasks().filter(task => {
-      if (!task.dueDate || task.completed) return false;
-
-      return new Date(`${task.dueDate}T00:00:00`) < today;
-    }).length;
-  });
+overdueTasks = computed(() =>
+  this.tasks().filter(task => isTaskOverdue(task)).length
+);
 
   filteredTasks = computed(() => {
     const search = this.searchTerm().trim().toLowerCase();
