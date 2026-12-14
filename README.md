@@ -69,9 +69,20 @@ npm run build
 
 Los archivos compilados se generan en el directorio `dist/`.
 
-## Persistencia
+## Persistencia (Evaluación Final)
 
-La aplicación utiliza LocalStorage del navegador. No requiere un servidor ni una base de datos externa.
+Desde la Evaluación Final, la aplicación ya no usa LocalStorage: consume la API **TaskFlow Backend**
+(.NET + Oracle Database 19c), que encapsula las reglas de negocio en packages PL/SQL.
+
+- `core/data/task-api.repository.ts`: capa de acceso a datos (HTTP).
+- `core/services/task.service.ts`: estado de la pantalla (signals).
+- Filtros, orden, paginación, contadores y vencimiento se calculan en Oracle (`PKG_TASK.SP_LIST`, `SP_SUMMARY`, `FN_IS_OVERDUE`).
+
+En desarrollo, `ng serve` redirige `/api` a `http://localhost:5080` (ver `proxy.conf.json`).
+En Docker, nginx redirige `/api` al servicio `api` (ver `nginx.conf` y `Dockerfile`).
+
+> Nota: el despliegue en GitHub Pages (`deploy.yml`) publica solo archivos estáticos; para que funcione
+> contra la API se requiere un backend accesible públicamente.
 
 ## Integración continua
 

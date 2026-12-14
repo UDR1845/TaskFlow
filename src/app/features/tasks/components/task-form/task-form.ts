@@ -9,9 +9,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { Task, TaskPriority } from '../../../../core/models/task.model';
-
-type TaskFormData = Omit<Task, 'id' | 'completed' | 'createdAt'>;
+import { Task, TaskPriority, TaskWriteRequest } from '../../../../core/models/task.model';
 
 @Component({
   selector: 'app-task-form',
@@ -24,7 +22,7 @@ export class TaskForm implements OnChanges {
 
   @Input() task: Task | null = null;
 
-  @Output() save = new EventEmitter<TaskFormData>();
+  @Output() save = new EventEmitter<TaskWriteRequest>();
   @Output() cancel = new EventEmitter<void>();
 
   title = '';

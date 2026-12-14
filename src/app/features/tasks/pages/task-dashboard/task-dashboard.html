@@ -15,14 +15,22 @@
     </button>
   </div>
 
-  <!-- Estadísticas -->
+  <!-- Errores del servidor (contrato de errores PL/SQL) -->
+  @if (error(); as message) {
+    <div class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">
+      <span><i class="bi bi-exclamation-triangle me-2"></i>{{ message }}</span>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="dismissError()"></button>
+    </div>
+  }
+
+  <!-- Estadísticas (PKG_TASK.SP_SUMMARY) -->
   <div class="row g-3 mb-4">
 
     <div class="col-md-3">
       <div class="card summary-card border-0 shadow-sm">
         <div class="card-body">
           <p class="text-muted mb-2">Total de tareas</p>
-          <h3 class="fw-bold">{{ tasks().length }}</h3>
+          <h3 class="fw-bold">{{ summary().total }}</h3>
           <i class="bi bi-list-check"></i>
         </div>
       </div>
@@ -32,7 +40,7 @@
       <div class="card summary-card border-0 shadow-sm">
         <div class="card-body">
           <p class="text-muted mb-2">Pendientes</p>
-          <h3 class="fw-bold">{{ pendingTasks() }}</h3>
+          <h3 class="fw-bold">{{ summary().pending }}</h3>
           <i class="bi bi-clock-history"></i>
         </div>
       </div>
@@ -42,7 +50,7 @@
       <div class="card summary-card border-0 shadow-sm">
         <div class="card-body">
           <p class="text-muted mb-2">Completadas</p>
-          <h3 class="fw-bold">{{ completedTasks() }}</h3>
+          <h3 class="fw-bold">{{ summary().completed }}</h3>
           <i class="bi bi-check-circle"></i>
         </div>
       </div>
@@ -52,7 +60,7 @@
       <div class="card summary-card border-0 shadow-sm">
         <div class="card-body">
           <p class="text-muted mb-2">Vencidas</p>
-          <h3 class="fw-bold">{{ overdueTasks() }}</h3>
+          <h3 class="fw-bold">{{ summary().overdue }}</h3>
           <i class="bi bi-exclamation-circle"></i>
         </div>
       </div>
@@ -60,45 +68,48 @@
 
   </div>
 
-  <!-- Búsqueda y filtros -->
+  <!-- Búsqueda y filtros (se resuelven en Oracle) -->
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
 
       <div class="mb-3">
-        <label class="form-label fw-semibold">Buscar tareas</label>
+        <label class="form-label fw-semibold" for="search">Buscar tareas</label>
         <div class="input-group">
           <span class="input-group-text">
             <i class="bi bi-search"></i>
           </span>
           <input
+            id="search"
             type="text"
             class="form-control"
             placeholder="Buscar por título o descripción..."
-            [value]="searchTerm()"
-            (input)="searchTerm.set($any($event.target).value)">
+            [value]="query().search"
+            (input)="onSearch($any($event.target).value)">
         </div>
       </div>
 
       <div class="row g-3">
 
-        <div class="col-md-4">
-          <label class="form-label fw-semibold">Estado</label>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="status">Estado</label>
           <select
+            id="status"
             class="form-select"
-            [value]="filter()"
-            (change)="filter.set($any($event.target).value)">
+            [value]="query().status"
+            (change)="setFilter('status', $any($event.target).value)">
             <option value="Todas">Todas las tareas</option>
             <option value="Pendientes">Pendientes</option>
             <option value="Completadas">Completadas</option>
           </select>
         </div>
 
-        <div class="col-md-4">
-          <label class="form-label fw-semibold">Prioridad</label>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="priority">Prioridad</label>
           <select
+            id="priority"
             class="form-select"
-            [value]="priorityFilter()"
-            (change)="priorityFilter.set($any($event.target).value)">
+            [value]="query().priority"
+            (change)="setFilter('priority', $any($event.target).value)">
             <option value="Todas">Todas las prioridades</option>
             <option value="Alta">Alta</option>
             <option value="Media">Media</option>
@@ -106,16 +117,30 @@
           </select>
         </div>
 
-        <div class="col-md-4">
-          <label class="form-label fw-semibold">Ordenar por</label>
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="sort">Ordenar por</label>
           <select
+            id="sort"
             class="form-select"
-            [value]="sortOrder()"
-            (change)="sortOrder.set($any($event.target).value)">
+            [value]="query().sort"
+            (change)="setFilter('sort', $any($event.target).value)">
             <option value="recent">Más recientes</option>
             <option value="oldest">Más antiguas</option>
             <option value="priority">Mayor prioridad</option>
             <option value="dueDate">Fecha límite</option>
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label fw-semibold" for="pageSize">Por página</label>
+          <select
+            id="pageSize"
+            class="form-select"
+            [value]="query().pageSize"
+            (change)="setFilter('pageSize', +$any($event.target).value)">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
           </select>
         </div>
 
@@ -125,18 +150,46 @@
 
   <!-- Resultados -->
   <div class="d-flex justify-content-between align-items-center mb-3">
-    <h5 class="fw-bold mb-0">Mis actividades</h5>
+    <h5 class="fw-bold mb-0">
+      Mis actividades
+      @if (loading()) {
+        <span class="spinner-border spinner-border-sm text-primary ms-2" role="status"></span>
+      }
+    </h5>
     <span class="text-muted small">
-      {{ filteredTasks().length }} resultados
+      {{ page().total }} resultados
     </span>
   </div>
 
   <app-task-list
-    [tasks]="filteredTasks()"
+    [tasks]="tasks()"
     (edit)="openEditForm($event)"
     (delete)="deleteTask($event)"
     (toggle)="toggleTask($event)">
   </app-task-list>
+
+  <!-- Paginación (OFFSET/FETCH en PKG_TASK.SP_LIST) -->
+  @if (page().totalPages > 1) {
+    <nav class="d-flex justify-content-center align-items-center gap-3 mt-4" aria-label="Paginación">
+      <button
+        class="btn btn-outline-secondary btn-sm"
+        [disabled]="page().page <= 1 || loading()"
+        (click)="goToPage(page().page - 1)">
+        <i class="bi bi-chevron-left"></i> Anterior
+      </button>
+
+      <span class="small text-muted">
+        Página {{ page().page }} de {{ page().totalPages }}
+      </span>
+
+      <button
+        class="btn btn-outline-secondary btn-sm"
+        [disabled]="page().page >= page().totalPages || loading()"
+        (click)="goToPage(page().page + 1)">
+        Siguiente <i class="bi bi-chevron-right"></i>
+      </button>
+    </nav>
+  }
 
 </div>
 

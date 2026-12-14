@@ -1,7 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Task } from '../../../../core/models/task.model';
-import { isTaskOverdue } from '../../../../core/utils/task.utils';
 
 @Component({
   selector: 'app-task-item',
@@ -15,8 +14,8 @@ export class TaskItem {
   @Input({ required: true }) task!: Task;
 
   @Output() edit = new EventEmitter<Task>();
-  @Output() delete = new EventEmitter<string>();
-  @Output() toggle = new EventEmitter<string>();
+  @Output() delete = new EventEmitter<number>();
+  @Output() toggle = new EventEmitter<number>();
 
   get priorityClass(): string {
     switch (this.task.priority) {
@@ -26,7 +25,8 @@ export class TaskItem {
     }
   }
 
+  /** La regla de vencimiento se calcula en Oracle (PKG_TASK.FN_IS_OVERDUE). */
   get isOverdue(): boolean {
-    return isTaskOverdue(this.task);
+    return this.task.overdue;
   }
 }

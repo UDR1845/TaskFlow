@@ -1,135 +1,109 @@
-import { Injectable, signal } from '@angular/core';
-import { Task } from '../models/task.model';
+import { HttpErrorResponse } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { firstValueFrom, forkJoin, Observable } from 'rxjs';
+import { TaskApiRepository } from '../data/task-api.repository';
+import {
+  DEFAULT_TASK_QUERY,
+  PagedResult,
+  Task,
+  TaskQuery,
+  TaskSummary,
+  TaskWriteRequest
+} from '../models/task.model';
 
-type StoredTask = Omit<Task, 'dueDate'> & {
-  dueDate?: string | null;
-};
+const EMPTY_PAGE: PagedResult<Task> = { items: [], page: 1, pageSize: 10, total: 0, totalPages: 0 };
+const EMPTY_SUMMARY: TaskSummary = { total: 0, pending: 0, completed: 0, overdue: 0 };
 
-@Injectable({
-  providedIn: 'root'
-})
+/**
+ * Estado de la pantalla de tareas (Extract Class).
+ * En el Consolidado 2 esta clase mezclaba estado, persistencia en LocalStorage,
+ * validación y normalización. Ahora solo mantiene el estado; el acceso a datos
+ * está en TaskApiRepository y las reglas de negocio en los packages PL/SQL.
+ */
+@Injectable({ providedIn: 'root' })
 export class TaskService {
+  private readonly repository = inject(TaskApiRepository);
 
-  private readonly storageKey = 'taskflow.tasks';
+  private readonly pageSignal = signal<PagedResult<Task>>(EMPTY_PAGE);
+  private readonly summarySignal = signal<TaskSummary>(EMPTY_SUMMARY);
+  private readonly querySignal = signal<TaskQuery>({ ...DEFAULT_TASK_QUERY });
+  private readonly loadingSignal = signal(false);
+  private readonly errorSignal = signal<string | null>(null);
 
-  private readonly tasksSignal = signal<Task[]>(
-    this.loadTasks()
-  );
+  /** Encapsulate Collection: la vista recibe colecciones de solo lectura. */
+  readonly tasks = computed<readonly Task[]>(() => this.pageSignal().items);
+  readonly page = this.pageSignal.asReadonly();
+  readonly summary = this.summarySignal.asReadonly();
+  readonly query = this.querySignal.asReadonly();
+  readonly loading = this.loadingSignal.asReadonly();
+  readonly error = this.errorSignal.asReadonly();
 
-  readonly tasks = this.tasksSignal.asReadonly();
-
-  private loadTasks(): Task[] {
+  async load(): Promise<void> {
+    this.loadingSignal.set(true);
     try {
-      const stored = localStorage.getItem(this.storageKey);
-
-      if (!stored) return [];
-
-      const tasks: unknown = JSON.parse(stored);
-
-      if (!Array.isArray(tasks)) return [];
-
-      return this.normalizeTasks(tasks) ?? [];
-
-    } catch {
-      return [];
-    }
-  }
-
-  private saveTasks(): void {
-    try {
-      localStorage.setItem(
-        this.storageKey,
-        JSON.stringify(this.tasksSignal())
+      const { page, summary } = await firstValueFrom(
+        forkJoin({
+          page: this.repository.list(this.querySignal()),
+          summary: this.repository.summary()
+        })
       );
+      this.pageSignal.set(page);
+      this.summarySignal.set(summary);
+      this.errorSignal.set(null);
     } catch (error) {
-      console.error('No se pudieron guardar las tareas:', error);
+      this.errorSignal.set(TaskService.describe(error));
+    } finally {
+      this.loadingSignal.set(false);
     }
   }
 
-  addTask(data: Omit<Task, 'id' | 'completed' | 'createdAt'>): void {
-    const newTask: Task = {
-      ...data,
-      id: crypto.randomUUID(),
-      completed: false,
-      createdAt: new Date().toISOString()
-    };
-
-    this.tasksSignal.update(tasks => [newTask, ...tasks]);
-    this.saveTasks();
+  /** Cambia filtros/orden/página. Cualquier cambio de filtro vuelve a la página 1. */
+  updateQuery(changes: Partial<TaskQuery>): Promise<void> {
+    const resetPage = Object.keys(changes).some(key => key !== 'page');
+    this.querySignal.update(query => ({ ...query, ...changes, ...(resetPage ? { page: 1 } : {}) }));
+    return this.load();
   }
 
-  updateTask(updatedTask: Task): void {
-    this.tasksSignal.update(tasks =>
-      tasks.map(task =>
-        task.id === updatedTask.id ? updatedTask : task
-      )
-    );
-
-    this.saveTasks();
+  addTask(request: TaskWriteRequest): Promise<boolean> {
+    return this.mutate(() => this.repository.create(request));
   }
 
-  deleteTask(id: string): void {
-    this.tasksSignal.update(tasks =>
-      tasks.filter(task => task.id !== id)
-    );
-
-    this.saveTasks();
+  updateTask(id: number, request: TaskWriteRequest): Promise<boolean> {
+    return this.mutate(() => this.repository.update(id, request));
   }
 
-  toggleTask(id: string): void {
-    this.tasksSignal.update(tasks =>
-      tasks.map(task =>
-        task.id === id
-          ? { ...task, completed: !task.completed }
-          : task
-      )
-    );
-
-    this.saveTasks();
+  deleteTask(id: number): Promise<boolean> {
+    return this.mutate(() => this.repository.delete(id));
   }
 
-  private isValidTask(task: unknown): task is StoredTask {
-    if (typeof task !== 'object' || task === null) {
+  toggleTask(id: number): Promise<boolean> {
+    return this.mutate(() => this.repository.toggle(id));
+  }
+
+  clearError(): void {
+    this.errorSignal.set(null);
+  }
+
+  private async mutate(operation: () => Observable<unknown>): Promise<boolean> {
+    try {
+      await firstValueFrom(operation(), { defaultValue: null });
+      await this.load();
+      return true;
+    } catch (error) {
+      this.errorSignal.set(TaskService.describe(error));
       return false;
     }
-
-    const candidate = task as Record<string, unknown>;
-
-    return (
-      typeof candidate['id'] === 'string' &&
-      typeof candidate['title'] === 'string' &&
-      typeof candidate['description'] === 'string' &&
-      ['Baja', 'Media', 'Alta'].includes(candidate['priority'] as string) &&
-      typeof candidate['completed'] === 'boolean' &&
-      typeof candidate['createdAt'] === 'string' &&
-      (
-        candidate['dueDate'] === undefined ||
-        candidate['dueDate'] === null ||
-        (
-          typeof candidate['dueDate'] === 'string' &&
-          !isNaN(Date.parse(candidate['dueDate']))
-        )
-      )
-    );
   }
 
-  private normalizeTasks(tasks: unknown[]): Task[] | null {
-    const validTasks = tasks.filter(
-      (task): task is StoredTask => this.isValidTask(task)
-    );
-
-    if (validTasks.length !== tasks.length) {
-      return null;
+  /** Muestra el mensaje del contrato de errores PL/SQL (ProblemDetails.detail). */
+  static describe(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0) {
+        return 'No se pudo conectar con el servidor. Verifica que la API esté en ejecución.';
+      }
+      const detail = (error.error as { detail?: string } | null)?.detail;
+      return detail ?? `Error ${error.status} al comunicarse con el servidor.`;
     }
-
-    return validTasks.map(task => ({
-      ...task,
-      dueDate: task.dueDate ?? null
-    }));
+    return 'Ocurrió un error inesperado.';
   }
-
-
-
-
-
 }

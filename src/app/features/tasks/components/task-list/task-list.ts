@@ -11,9 +11,9 @@ import { TaskItem } from '../task-item/task-item';
 })
 export class TaskList {
 
-  @Input() tasks: Task[] = [];
+  @Input() tasks: readonly Task[] = [];
 
   @Output() edit = new EventEmitter<Task>();
-  @Output() delete = new EventEmitter<string>();
-  @Output() toggle = new EventEmitter<string>();
+  @Output() delete = new EventEmitter<number>();
+  @Output() toggle = new EventEmitter<number>();
 }
